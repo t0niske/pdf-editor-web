@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; img-src 'self' blob:; font-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF-редактор — правка текста в браузере</title>
+<meta name="description" content="Меняйте текст, шрифты и выравнивание в PDF прямо в браузере. Документы обрабатываются на вашем устройстве.">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="empty">
+<header id="bar">
+  <button id="open" class="btn">Открыть PDF</button>
+  <span id="name" title=""></span>
+  <div class="group needs-doc">
+    <button id="undo" class="icon" title="Отменить (Ctrl+Z)" aria-label="Отменить"><svg viewBox="0 0 20 20"><path d="M7 4 3 8l4 4M3.5 8H12a4.5 4.5 0 0 1 0 9H8"/></svg></button>
+    <button id="redo" class="icon" title="Вернуть (Ctrl+Y)" aria-label="Вернуть"><svg viewBox="0 0 20 20"><path d="m13 4 4 4-4 4m3.500-4H8a4.500 4.500 0 0 0 0 9h4"/></svg></button>
+  </div>
+  <div class="group needs-doc">
+    <button id="out" class="icon" title="Мельче (Ctrl и колесо)" aria-label="Мельче"><svg viewBox="0 0 20 20"><path d="M4 10h12"/></svg></button>
+    <button id="fit" class="zoom" title="По ширине окна">100%</button>
+    <button id="in" class="icon" title="Крупнее (Ctrl и колесо)" aria-label="Крупнее"><svg viewBox="0 0 20 20"><path d="M4 10h12M10 4v12"/></svg></button>
+  </div>
+  <button id="find" class="btn quiet needs-doc" title="Ctrl+H">Найти и заменить</button>
+  <button id="font-add" class="btn quiet needs-doc" title="Добавить с устройства TTF или OTF для замены отсутствующих букв">Шрифты</button>
+  <button id="log" class="btn quiet needs-doc" aria-expanded="false" title="Что изменилось, что нет и почему">Журнал</button>
+  <button id="save" class="btn main needs-doc" title="Ctrl+S">Сохранить PDF</button>
+</header>
+
+<form id="replace" hidden>
+  <input id="what" placeholder="Что найти" aria-label="Что найти" autocomplete="off">
+  <input id="with" placeholder="На что заменить" aria-label="На что заменить" autocomplete="off">
+  <label><input type="checkbox" id="case"> Учитывать регистр</label>
+  <span id="count" role="status"></span>
+  <button class="btn main" id="go">Заменить всё</button>
+  <button type="button" class="icon" id="close-replace" title="Закрыть (Esc)" aria-label="Закрыть"><svg viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></svg></button>
+</form>
+
+<div id="work">
+<main id="view">
+  <section id="start">
+    <div class="intro">
+      <svg class="paper" viewBox="0 0 156 134" fill="none" aria-hidden="true">
+        <g stroke="#292721" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+          <rect x="34" y="19" width="82" height="102" rx="6" transform="rotate(-12 75 70)" fill="#ffda51"/>
+          <path d="M54 9h52l20 20v78a6 6 0 0 1-6 6H54a6 6 0 0 1-6-6V15a6 6 0 0 1 6-6Z" fill="#fffef9"/>
+          <path d="M106 10v15a4 4 0 0 0 4 4h15M62 39h35M62 49h49M62 84h34M62 94h43"/>
+          <path d="M59 58h53v17H59z" fill="#ffda51" stroke="none"/>
+          <path d="M62 66h42M110 55v22m-4-22h8m-8 22h8"/>
+          <path d="m122 69 24 17-11 2 5 13-7 3-5-13-8 7Z" fill="#292721" stroke="#fffef9"/>
+        </g>
+      </svg>
+      <h1>Правьте текст прямо в <span>PDF</span></h1>
+      <p>Перетащите документ сюда или выберите файл.<br>Чтобы изменить текст, нажмите на него.</p>
+      <button id="open2" class="btn main big"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>Открыть PDF</button>
+      <p class="note"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="8" width="12" height="10" rx="2"/><path d="M6.5 8V6a3.5 3.5 0 1 1 7 0v2m-3.5 4v3"/></svg>Файл остаётся на вашем устройстве</p>
+    </div>
+    <div id="status" role="status">Загружаем редактор…</div>
+    <footer><a href="https://github.com/t0niske/pdf-editor-web" target="_blank" rel="noopener noreferrer">Исходный код на GitHub</a> · <a href="https://github.com/t0niske/pdf-editor-web/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">AGPL-3.0</a></footer>
+  </section>
+  <div id="pages"></div>
+</main>
+<aside id="journal" hidden aria-label="Журнал">
+  <header>
+    <h2>Журнал</h2>
+    <label><input type="checkbox" id="log-bad"> Только проблемы</label>
+    <button type="button" class="btn" id="log-copy">Скопировать</button>
+    <button type="button" class="btn" id="log-save">Скачать</button>
+    <button type="button" class="icon" id="log-close" title="Закрыть" aria-label="Закрыть журнал"><svg viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></svg></button>
+  </header>
+  <p>Щёлкните по тексту, который не меняется: причина появится здесь.</p>
+  <ol id="log-list"></ol>
+  <footer id="log-file"></footer>
+</aside>
+</div>
+
+<div id="tools" hidden role="toolbar" aria-label="Правка надписи">
+  <div class="group" id="aligns">
+    <button class="icon" data-align="left" title="По левому краю" aria-label="По левому краю"><svg viewBox="0 0 20 20"><path d="M3 5h14M3 10h8M3 15h11"/></svg></button>
+    <button class="icon" data-align="center" title="По центру" aria-label="По центру"><svg viewBox="0 0 20 20"><path d="M3 5h14M6 10h8M4.500 15h11"/></svg></button>
+    <button class="icon" data-align="right" title="По правому краю" aria-label="По правому краю"><svg viewBox="0 0 20 20"><path d="M3 5h14M9 10h8M6 15h11"/></svg></button>
+    <button class="icon" data-align="justify" title="По ширине" aria-label="По ширине"><svg viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14"/></svg></button>
+  </div>
+  <label class="size">Кегль <input id="size" type="number" min="1" max="800" step="0.5"></label>
+  <span id="font"></span>
+  <button id="cancel" class="btn quiet" title="Esc">Отмена</button>
+  <button id="done" class="btn main" title="Enter">Готово</button>
+</div>
+
+<div id="toast" role="status" hidden></div>
+<div id="drop" hidden>Отпустите, чтобы открыть</div>
+<dialog id="ask">
+  <form method="dialog">
+    <p id="ask-text"></p>
+    <input id="pass" type="password" aria-label="Пароль" autocomplete="off">
+    <menu><button type="button" class="btn quiet" id="ask-no">Отмена</button><button class="btn main" value="yes" id="ask-yes">Открыть</button></menu>
+  </form>
+</dialog>
+<input id="file" type="file" accept="application/pdf,.pdf" hidden>
+<input id="font-file" type="file" accept=".ttf,.otf" multiple hidden>
+<script src="client.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
