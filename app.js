@@ -524,30 +524,91 @@ async function replaceAll() {
   count();
 }
 
+// В Safari на iOS переход по blob: может заменить вкладку редактора.
+// iPad с настольной версией сайта представляется как Mac с сенсорным экраном.
+const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+function exportOnIOS(file) {
+  const dialog = $("#ios-export"), share = $("#export-share"), hint = $("#export-hint");
+  const download = $("#export-download"), view = $("#export-view"), confirm = $("#export-confirm");
+  const data = {files: [file]};
+  let supported = typeof navigator.share === "function";
+  try { supported = supported && (!navigator.canShare || navigator.canShare(data)); }
+  catch { supported = false; }
+
+  $("#export-name").textContent = file.name;
+  share.hidden = !supported;
+  share.disabled = false;
+  confirm.hidden = true;
+  hint.textContent = supported
+    ? "Нажмите «Поделиться», выберите «Сохранить в Файлы», затем папку и «Сохранить»."
+    : "Скачайте PDF или откройте его в новой вкладке. В Safari нажмите «Поделиться» → «Сохранить в Файлы».";
+  const url = URL.createObjectURL(file);
+  download.href = view.href = url;
+  download.download = file.name;
+  download.onclick = view.onclick = () => {
+    hint.textContent = "Если открылся просмотр PDF, нажмите «Поделиться» → «Сохранить в Файлы». Подтвердите сохранение, когда файл появится в выбранной папке.";
+    confirm.hidden = false;
+  };
+  share.onclick = async () => {
+    share.disabled = true;
+    try {
+      // Вызываем прямо в обработчике нажатия. Подготовка PDF в воркере уже закончена.
+      await navigator.share(data);
+      dialog.close("shared");
+    } catch (e) {
+      hint.textContent = e.name === "AbortError"
+        ? "Сохранение отменено. Можно повторить попытку или вернуться в редактор."
+        : "Не удалось открыть меню. Скачайте PDF или откройте его в новой вкладке и сохраните через меню Safari.";
+    } finally { share.disabled = false; }
+  };
+  confirm.onclick = () => dialog.close("confirmed");
+  $("#export-cancel").onclick = () => dialog.close("cancel");
+  dialog.returnValue = "cancel";
+  dialog.showModal();
+  return new Promise(resolve => dialog.addEventListener("close", () => {
+    share.onclick = download.onclick = view.onclick = null;
+    download.removeAttribute("href");
+    view.removeAttribute("href");
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    resolve(dialog.returnValue);
+  }, {once: true}));
+}
+
 async function save() {
-  if (!doc) return;
+  if (!doc || busy) return;
   if (edit) await commit();
   if (edit) return;
   const name = doc.name.replace(/\.pdf$/i, "") + " (изменён).pdf";
   let target = null;
-  if (window.showSaveFilePicker) {
+  if (!appleMobile && window.showSaveFilePicker) {
     try {
       target = await showSaveFilePicker({ suggestedName: name, types: [{ description: "PDF", accept: { "application/pdf": [".pdf"] } }] });
     } catch (e) { if (e.name === "AbortError") return; } // иначе сохраняем обычной загрузкой
   }
   await guard(async () => {
-    const blob = new Blob([await api(`doc/${doc.id}/file`)], {type: "application/pdf"});
-    if (target) {
+    const blob = new File([await api(`doc/${doc.id}/file`)], name, {type: "application/pdf"});
+    let message;
+    if (appleMobile) {
+      const result = await exportOnIOS(blob);
+      if (result === "cancel") return;
+      message = result === "shared" ? "PDF передан через меню «Поделиться»." : "Сохранение подтверждено.";
+    } else if (target) {
       const w = await target.createWritable();
       await w.write(blob);
       await w.close();
+      message = `Сохранено: ${target.name}`;
     } else {
       const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: name });
+      document.body.append(a);
       a.click();
+      a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      message = `Начата загрузка файла «${name}».`;
     }
     state(await api(`doc/${doc.id}/saved`, {}));
-    toast(target ? `Сохранено: ${target.name}` : `Файл «${name}» в папке загрузок.`);
+    toast(message);
   });
 }
 
@@ -634,7 +695,7 @@ document.addEventListener("paste", (e) => {
 });
 
 document.addEventListener("keydown", (e) => {
-  if ($("#ask").open || e.isComposing) return;
+  if ($("#ask").open || $("#ios-export").open || e.isComposing) return;
   const ctrl = e.ctrlKey || e.metaKey, typing = e.target.closest?.("input");
   if (edit && !ctrl && e.key === "Enter" && !e.shiftKey && !e.target.closest("button")) { e.preventDefault(); return commit(); }
   if (e.key === "Escape") return edit ? cancel() : toggleReplace(false);

@@ -7,7 +7,7 @@
 <title>PDF-редактор — правка текста в браузере</title>
 <meta name="description" content="Меняйте текст, шрифты и выравнивание в PDF прямо в браузере. Документы обрабатываются на вашем устройстве.">
 <link rel="icon" href="icon.svg">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body class="empty">
 <header id="bar">
@@ -97,9 +97,19 @@
     <menu><button type="button" class="btn quiet" id="ask-no">Отмена</button><button class="btn main" value="yes" id="ask-yes">Открыть</button></menu>
   </form>
 </dialog>
+<dialog id="ios-export" aria-labelledby="export-title">
+  <h2 id="export-title">Сохранить PDF</h2>
+  <p id="export-name"></p>
+  <p id="export-hint" role="status"></p>
+  <button type="button" class="btn main" id="export-share">Поделиться</button>
+  <a class="btn" id="export-download" target="_blank" rel="noopener">Скачать PDF</a>
+  <a class="btn" id="export-view" target="_blank" rel="noopener">Открыть PDF в новой вкладке</a>
+  <button type="button" class="btn main" id="export-confirm" hidden>Файл сохранён</button>
+  <button type="button" class="btn quiet" id="export-cancel">Вернуться в редактор</button>
+</dialog>
 <input id="file" type="file" accept="application/pdf,.pdf" hidden>
 <input id="font-file" type="file" accept=".ttf,.otf" multiple hidden>
 <script src="client.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

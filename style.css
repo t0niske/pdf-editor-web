@@ -93,6 +93,11 @@ dialog { width: min(400px, 92vw); padding: 20px; border: 1px solid var(--line); 
 dialog::backdrop { background: #0006; }
 dialog p { margin: 0 0 14px; } dialog input { width: 100%; }
 dialog menu { display: flex; justify-content: flex-end; gap: 8px; margin: 18px 0 0; padding: 0; }
+#ios-export h2 { margin: 0 0 6px; font-size: 20px; }
+#export-name { color: var(--soft); overflow-wrap: anywhere; }
+#ios-export .btn { display: grid; place-items: center; width: 100%; margin-top: 8px; min-height: 46px; height: auto; white-space: normal; text-align: center; color: inherit; text-decoration: none; }
+#ios-export .main { color: var(--bar); }
+body.busy:has(#ios-export[open]) { cursor: auto; }
 @media (max-width: 1050px) {
   #bar, #replace { flex-wrap: wrap; gap: 6px; padding: 8px; } #name { flex-basis: 40%; }
 }
